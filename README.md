@@ -1,7 +1,8 @@
 # SkyPro · dati dei comprensori
 
-Piste, impianti e rifugi dei comprensori sciistici, pronti per la navigazione offline nell'app
-[SkyPro](../). Pubblicati su GitHub Pages da una GitHub Action ogni settimana.
+Piste, impianti e rifugi dei comprensori sciistici, pronti per la navigazione offline nell'app iOS
+SkyPro. Pubblicati su GitHub Pages da una GitHub Action ogni settimana. Questo repository contiene solo
+la generazione dei dati: l'app non è qui.
 
 ## Perché
 
