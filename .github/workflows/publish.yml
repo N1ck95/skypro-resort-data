@@ -35,7 +35,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150   # gli estratti Geofabrik arrivano a ~1,7 MB/s: circa 20 minuti ciascuno
     steps:
       - uses: actions/checkout@v4
 
