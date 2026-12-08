@@ -56,8 +56,8 @@ python3 -m http.server -d site 8000                            # anteprima su ht
 2. In **Settings › Pages › Build and deployment** scegli **Source: GitHub Actions**.
 3. Avvia la prima volta a mano: **Actions › Pubblica i dati dei comprensori › Run workflow**.
    Poi parte da sola ogni lunedì.
-4. I dati sono su `https://<utente>.github.io/<repository>/v1/index.json`: è l'indirizzo da impostare
-   nell'app (`ResortDataSource.baseURL`).
+4. I dati sono su <https://n1ck95.github.io/skypro-resort-data/v1/index.json>: l'app usa questo
+   indirizzo (`ResortDataSource.configuredURL`).
 
 La Action pubblica il risultato come artefatto di Pages: i dati non finiscono nella cronologia git.
 GitHub Pages ha un limite di 1 GB per sito: lo script avvisa se ci si avvicina.
