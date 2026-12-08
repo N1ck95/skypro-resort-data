@@ -14,10 +14,10 @@ on:
         description: "Solo queste nazioni (es. IT,CH); vuoto = tutto il mondo"
         required: false
         default: ""
-      poi_countries:
-        description: "Nazioni per cui cercare rifugi e ristoranti con Overpass"
+      pois_extracts:
+        description: "Estratti Geofabrik da cui prendere rifugi e ristoranti (separati da spazi)"
         required: false
-        default: "IT,FR,CH,AT,DE,SI,LI"
+        default: "europe/alps europe/italy"
       no_pois:
         description: "Salta rifugi e ristoranti (nessuna richiesta a Overpass)"
         type: boolean
@@ -35,7 +35,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -43,13 +43,29 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Rifugi e ristoranti dagli estratti OpenStreetMap di Geofabrik (aggiornati ogni giorno) filtrati con osmium:
+      # niente centinaia di richieste a Overpass, che spesso è sovraccarico.
+      - name: Scarica gli estratti OpenStreetMap
+        if: github.event.inputs.no_pois != 'true'
+        env:
+          EXTRACTS: ${{ github.event.inputs.pois_extracts || 'europe/alps europe/italy' }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          mkdir -p /tmp/osm
+          for e in $EXTRACTS; do
+            f="/tmp/osm/$(echo "$e" | tr '/' '-').osm.pbf"
+            curl -sSfL --retry 5 --retry-delay 30 -o "$f" "https://download.geofabrik.de/$e-latest.osm.pbf"
+            ls -lh "$f"
+          done
+
       - name: Costruisci i dati
         env:
           COUNTRIES: ${{ github.event.inputs.countries || '' }}
-          POI_COUNTRIES: ${{ github.event.inputs.poi_countries || 'IT,FR,CH,AT,DE,SI,LI' }}
           NO_POIS: ${{ github.event.inputs.no_pois == 'true' && '--no-pois' || '' }}
         run: |
-          python3 scripts/build.py --out site --countries "$COUNTRIES" --poi-countries "$POI_COUNTRIES" $NO_POIS
+          PBF_ARGS=""
+          for f in /tmp/osm/*.osm.pbf; do [ -e "$f" ] && PBF_ARGS="$PBF_ARGS --pois-pbf $f"; done
+          python3 scripts/build.py --out site --countries "$COUNTRIES" $PBF_ARGS $NO_POIS
           cp site-template/index.html site/index.html
           touch site/.nojekyll
           du -sh site

@@ -14,8 +14,10 @@ in modo paziente (con pause e ritentativi), e l'app scarica un file statico già
 
 - **[OpenSkiMap](https://openskimap.org)**: comprensori, piste e impianti derivati da OpenStreetMap,
   già associati al comprensorio e con la quota di ogni punto. Gli export si aggiornano ogni notte.
-- **Overpass (OpenStreetMap)**: ristoranti, bar e rifugi (OpenSkiMap non li include), cercati a celle di
-  0,25° solo per le nazioni in `POI_COUNTRIES` (di default le Alpi).
+- **Estratti OpenStreetMap di [Geofabrik](https://download.geofabrik.de)** (Alpi e Italia, aggiornati ogni giorno):
+  ristoranti, bar e rifugi, che OpenSkiMap non include, filtrati con [osmium](https://osmcode.org/osmium-tool/).
+  In locale, senza osmium, lo script li cerca invece con Overpass a celle di 0,25° per le nazioni di `POI_COUNTRIES`
+  (più lento e soggetto ai sovraccarichi di Overpass).
 
 Licenza dei dati: [ODbL](https://opendatacommons.org/licenses/odbl/) · © OpenStreetMap contributors, OpenSkiMap.org.
 
@@ -47,7 +49,8 @@ Serve solo Python 3.10+ (nessuna dipendenza). Scarica circa 1 GB da OpenSkiMap.
 
 ```sh
 python3 scripts/build.py --out site --countries IT --no-pois   # prova veloce: solo Italia, senza rifugi
-python3 scripts/build.py --out site                            # tutto, con i rifugi delle Alpi
+python3 scripts/build.py --out site --pois-pbf alps-latest.osm.pbf   # con i rifugi da un estratto (serve osmium)
+python3 scripts/build.py --out site                            # rifugi delle Alpi da Overpass (lento)
 python3 -m http.server -d site 8000                            # anteprima su http://localhost:8000
 ```
 

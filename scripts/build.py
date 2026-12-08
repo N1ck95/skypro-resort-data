@@ -29,7 +29,9 @@ import datetime as dt
 import json
 import math
 import os
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -173,12 +175,68 @@ def fetch_pois(boxes, cell=0.25):
     return pois
 
 
+POI_KINDS = {"restaurant": "restaurant", "fast_food": "restaurant", "cafe": "cafe", "bar": "bar",
+             "alpine_hut": "hut", "wilderness_hut": "hut"}
+
+
+def pois_from_pbf(pbfs):
+    """Rifugi e ristoranti dagli estratti OpenStreetMap (.osm.pbf, es. Geofabrik) con osmium: niente Overpass,
+    niente code. Per gli edifici disegnati come area si usa il centro."""
+    pois = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for k, pbf in enumerate(pbfs):
+            filtered = os.path.join(tmp, f"pois{k}.osm.pbf")
+            seq = os.path.join(tmp, f"pois{k}.geojsonseq")
+            log(f"osmium: filtro {pbf}")
+            subprocess.run(["osmium", "tags-filter", pbf, "nwr/amenity=restaurant,cafe,bar,fast_food",
+                            "nwr/tourism=alpine_hut,wilderness_hut", "-o", filtered, "--overwrite"], check=True)
+            subprocess.run(["osmium", "export", filtered, "-f", "geojsonseq", "-o", seq, "--overwrite",
+                            "--geometry-types=point,linestring,polygon"], check=True)
+            pois += read_pois_geojsonseq(seq)
+            log(f"  {len(pois)} punti")
+    # stessi punti da estratti che si sovrappongono (Alpi e Italia)
+    unique = {(p["n"], p["c"][0], p["c"][1]): p for p in pois}
+    return list(unique.values())
+
+
+def read_pois_geojsonseq(path):
+    out = []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip().lstrip("\x1e")  # separatore di record RFC 8142
+            if not line:
+                continue
+            f = json.loads(line)
+            t = f.get("properties") or {}
+            name = t.get("name")
+            kind = POI_KINDS.get(t.get("amenity") or t.get("tourism"))
+            if not name or not kind:
+                continue
+            g = f.get("geometry") or {}
+            pts = g.get("coordinates")
+            if g.get("type") == "Point":
+                lon, lat = pts[0], pts[1]
+            else:
+                ring = pts[0] if g.get("type") == "Polygon" else pts
+                if g.get("type") == "MultiPolygon":
+                    ring = pts[0][0]
+                if not ring:
+                    continue
+                lon = sum(p[0] for p in ring) / len(ring)
+                lat = sum(p[1] for p in ring) / len(ring)
+            out.append({"n": name, "k": kind, "c": [round(lat, 6), round(lon, 6)]})
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="site")
     ap.add_argument("--countries", default="", help="es. IT,CH: solo questi comprensori (vuoto = tutti)")
     ap.add_argument("--no-pois", action="store_true", help="senza rifugi (nessuna richiesta a Overpass)")
-    ap.add_argument("--poi-countries", default=",".join(sorted(POI_COUNTRIES)))
+    ap.add_argument("--poi-countries", default=",".join(sorted(POI_COUNTRIES)),
+                    help="nazioni per cui cercare i rifugi con Overpass (senza --pois-pbf)")
+    ap.add_argument("--pois-pbf", action="append", default=[],
+                    help="estratto OpenStreetMap .osm.pbf da cui prendere i rifugi con osmium (ripetibile)")
     args = ap.parse_args()
     only = {c.strip().upper() for c in args.countries.split(",") if c.strip()}
     poi_countries = {c.strip().upper() for c in args.poi_countries.split(",") if c.strip()}
@@ -254,15 +312,27 @@ def main():
     for a in usable.values():
         a["pois"] = []
     if not args.no_pois:
-        boxes = [a["b"] for a in usable.values() if a["cc"] in poi_countries]
-        pois = fetch_pois(boxes)
+        if args.pois_pbf:
+            # dagli estratti: valgono per ogni comprensorio che cade nella loro zona
+            pois = pois_from_pbf(args.pois_pbf)
+            poi_countries = {a["cc"] for a in usable.values()}
+        else:
+            boxes = [a["b"] for a in usable.values() if a["cc"] in poi_countries]
+            pois = fetch_pois(boxes)
+        # indice a griglia per assegnare i punti ai comprensori senza confrontarli tutti con tutti
+        grid = defaultdict(list)
+        for p in pois:
+            grid[(math.floor(p["c"][0] * 10), math.floor(p["c"][1] * 10))].append(p)
         pad = 800 / 111_320
         for a in usable.values():
             if a["cc"] not in poi_countries:
                 continue
             s, w, n, e = a["b"]
             dlon = pad / max(0.2, math.cos(math.radians(s)))
-            a["pois"] = [p for p in pois if s - pad <= p["c"][0] <= n + pad and w - dlon <= p["c"][1] <= e + dlon]
+            near = [p for la in range(math.floor((s - pad) * 10), math.floor((n + pad) * 10) + 1)
+                    for lo in range(math.floor((w - dlon) * 10), math.floor((e + dlon) * 10) + 1)
+                    for p in grid.get((la, lo), [])]
+            a["pois"] = [p for p in near if s - pad <= p["c"][0] <= n + pad and w - dlon <= p["c"][1] <= e + dlon]
 
     # 5. scrittura
     today = dt.date.today().isoformat()
