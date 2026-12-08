@@ -24,7 +24,7 @@ on:
         default: false
 
 permissions:
-  contents: read
+  contents: read   # il job keepalive chiede anche "write"
   pages: write
   id-token: write
 
@@ -60,6 +60,28 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+
+  # GitHub disattiva le esecuzioni pianificate dopo 60 giorni senza attività nel repository: se l'ultimo commit
+  # ha più di 50 giorni se ne crea uno vuoto, così l'aggiornamento settimanale non si ferma.
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Commit vuoto se il repository è inattivo da 50 giorni
+        run: |
+          last=$(git log -1 --format=%ct)
+          now=$(date +%s)
+          if [ $(( (now - last) / 86400 )) -ge 50 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "keepalive: mantiene attivo l'aggiornamento settimanale"
+            git push
+          else
+            echo "Ultimo commit di $(( (now - last) / 86400 )) giorni fa: niente da fare"
+          fi
 
   deploy:
     needs: build

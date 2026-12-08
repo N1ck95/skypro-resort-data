@@ -60,5 +60,9 @@ python3 -m http.server -d site 8000                            # anteprima su ht
 4. I dati sono su <https://n1ck95.github.io/skypro-resort-data/v1/index.json>: l'app usa questo
    indirizzo (`ResortDataSource.configuredURL`).
 
+L'esecuzione automatica è ogni lunedì alle 03:17 UTC. GitHub sospende le esecuzioni pianificate dopo 60 giorni
+senza attività nel repository: il job `keepalive` crea un commit vuoto quando l'ultimo ha più di 50 giorni.
+Per cambiare frequenza basta modificare la riga `cron` nel workflow.
+
 La Action pubblica il risultato come artefatto di Pages: i dati non finiscono nella cronologia git.
 GitHub Pages ha un limite di 1 GB per sito: lo script avvisa se ci si avvicina.
