@@ -1,0 +1,72 @@
+# Costruisce i dati dei comprensori da OpenSkiMap (+ rifugi da Overpass) e li pubblica su GitHub Pages.
+# I dati non vengono salvati nel repository: si pubblicano come artefatto, così la cronologia git resta leggera
+# e ogni aggiornamento sostituisce il precedente.
+#
+# Prima volta: Settings › Pages › Build and deployment › Source = "GitHub Actions".
+name: Pubblica i dati dei comprensori
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"   # ogni lunedì alle 03:17 UTC (OpenSkiMap si aggiorna ogni notte)
+  workflow_dispatch:
+    inputs:
+      countries:
+        description: "Solo queste nazioni (es. IT,CH); vuoto = tutto il mondo"
+        required: false
+        default: ""
+      poi_countries:
+        description: "Nazioni per cui cercare rifugi e ristoranti con Overpass"
+        required: false
+        default: "IT,FR,CH,AT,DE,SI,LI"
+      no_pois:
+        description: "Salta rifugi e ristoranti (nessuna richiesta a Overpass)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Costruisci i dati
+        env:
+          COUNTRIES: ${{ github.event.inputs.countries || '' }}
+          POI_COUNTRIES: ${{ github.event.inputs.poi_countries || 'IT,FR,CH,AT,DE,SI,LI' }}
+          NO_POIS: ${{ github.event.inputs.no_pois == 'true' && '--no-pois' || '' }}
+        run: |
+          python3 scripts/build.py --out site --countries "$COUNTRIES" --poi-countries "$POI_COUNTRIES" $NO_POIS
+          cp site-template/index.html site/index.html
+          touch site/.nojekyll
+          du -sh site
+          python3 -c "import json; d=json.load(open('site/v1/index.json')); print(len(d['areas']), 'comprensori')"
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

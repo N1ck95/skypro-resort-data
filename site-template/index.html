@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkyPro · dati dei comprensori</title>
+<style>
+  body { font: 16px/1.5 -apple-system, system-ui, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; color: #1d1d1f; }
+  code { background: #f2f2f7; padding: 1px 5px; border-radius: 4px; }
+  #stats { color: #555; }
+</style>
+</head>
+<body>
+<h1>Dati dei comprensori per SkyPro</h1>
+<p>Piste, impianti e rifugi dei comprensori sciistici, pronti per l'uso offline nell'app SkyPro.
+Aggiornati ogni settimana da <a href="https://openskimap.org">OpenSkiMap</a> e
+<a href="https://www.openstreetmap.org">OpenStreetMap</a>.</p>
+<p id="stats">Caricamento…</p>
+<ul>
+  <li><code>v1/index.json</code>: elenco dei comprensori</li>
+  <li><code>v1/areas/&lt;id&gt;.json.deflate</code>: un comprensorio (JSON compresso DEFLATE)</li>
+</ul>
+<p>Dati © OpenStreetMap contributors, OpenSkiMap.org, licenza
+<a href="https://opendatacommons.org/licenses/odbl/">ODbL</a>.</p>
+<script>
+fetch("v1/index.json").then(r => r.json()).then(d => {
+  const mb = d.areas.reduce((s, a) => s + a.size, 0) / 1e6;
+  document.getElementById("stats").textContent =
+    `${d.areas.length} comprensori, ${mb.toFixed(0)} MB compressi · generato il ${new Date(d.generated).toLocaleString("it-IT")}`;
+}).catch(() => { document.getElementById("stats").textContent = ""; });
+</script>
+</body>
+</html>
